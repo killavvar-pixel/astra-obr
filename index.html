@@ -1,0 +1,15 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ASTRA · Схема сцены</title>
+<style>
+*{box-sizing:border-box}body{margin:16px;background:#141625;color:#eeeefd;font:14px/1.4 system-ui}header{display:flex;justify-content:space-between;align-items:center;color:#9be6dc}strong{letter-spacing:3px;font-size:18px}p{margin:10px 0}small{color:#bfbed7}button{font:inherit;border:0;border-radius:8px;padding:9px;background:#363950;color:white;cursor:pointer}button:hover{background:#51587b}#read{background:#a49bff;color:#151529;font-weight:bold}#send{background:#ffd192;color:#251720}svg{display:block;background:#1f2339;border-radius:12px;width:100%;margin:10px 0}textarea{width:100%;background:#101220;border:1px solid #474b69;border-radius:6px;color:#ecefff;padding:8px;resize:vertical}#msg{color:#a1dedf}#warn{color:#ffd192}a{color:#afaaff}section{max-width:500px;margin:auto}
+</style>
+<section><header><strong>✦ ASTRA</strong><small id="role">0.1</small></header>
+<p id="msg">Подключение…</p>
+<div id="actions" hidden><button id="read">Считать выделение</button> <button id="clear">Очистить</button></div>
+<div id="result" hidden>
+<svg id="map" viewBox="0 0 340 166" aria-label="Схема расположения токенов"></svg>
+<textarea id="data" readonly rows="5" aria-label="Данные для копирования"></textarea>
+<div id="share" hidden><p id="warn">Все участники получат эти имена и координаты. Проверь туман войны и секретные имена.</p><button id="send">Отправить всем в комнате</button></div>
+</div>
+<p><small id="help">Для приёма оставь панель открытой. Данные не сохраняются после перезагрузки.</small></p></section>
+<script src="./sdk.js"></script><script src="./app.js"></script></html>

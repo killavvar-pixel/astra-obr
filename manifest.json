@@ -1,0 +1,6 @@
+{
+"name":"ASTRA","version":"0.1.0","manifest_version":1,
+"description":"Схема выбранных токенов без WebGL",
+"icon":"./star.svg",
+"action":{"title":"ASTRA","icon":"./star.svg","popover":"./index.html","width":390,"height":570}
+}
