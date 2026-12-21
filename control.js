@@ -1,5 +1,5 @@
 'use strict';
-const $=id=>document.getElementById(id), O=window.OBR,S=O.scene,I=S.items,K='io.github.killavvar-pixel.astra/stats', C='io.github.killavvar-pixel.astra/2';
+const $=id=>document.getElementById(id), O=window.OBR,S=O.scene,I=S.items,K='io.github.killavvar-pixel.astra/stats', C='io.github.killavvar-pixel.astra/3';
 const say=s=>$('msg').textContent=s, log=s=>{$('history').textContent=(new Date().toLocaleTimeString()+' '+s+'\n'+$('history').textContent).slice(0,4000);say(s)};
 const check=(v,m='Некорректные данные')=>{if(!v)throw Error(m)}, safe=f=>async(...args)=>{try{await f(...args)}catch(e){say(e.message)}};
 const click=(id,f)=>$(id).onclick=safe(f), same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
@@ -19,8 +19,9 @@ function compact(t,dpi){
 const gm=async()=>check(await O.player.getRole()==='GM','Нужна роль GM');
 async function ready(){await gm();check(await S.isReady(),'Нет сцены. Используй «Запросить доступ» с другого GM-клиента.')}
 function show(data){
+ clearFrame();
  if(snap&&data.rev!==snap.rev)reset();
- snap=data;chosen.clear();$('work').hidden=false;
+ snap=data;targets();chosen.clear();$('work').hidden=false;
  let l=$('layer'),prev=l.value;l.replaceChildren();for(const a of new Set(['CHARACTER','Все',...data.rows.map(t=>t.layer)]))l.add(new Option(a,a));
  l.value=[...l.options].some(o=>o.value===prev)?prev:'Все';
  $('settings').textContent='Туман: '+(data.fog?'залит':'снят')+' · сетка '+Math.round(data.opacity*100)+'%';
@@ -47,6 +48,7 @@ function render(){
  }draw()
 }
 function draw(){
+ mark();
  $('count').textContent=chosen.size+' из '+filtered.length;
  let c=$('map').getContext('2d');c.clearRect(0,0,800,400);points=[];if(!filtered.length)return;
  let x=filtered.map(t=>t.x),y=filtered.map(t=>t.y),a=Math.min(...x),b=Math.min(...y),w=Math.max(...x)-a,h=Math.max(...y)-b,r=Math.min(740/(w||1),340/(h||1));
@@ -59,7 +61,6 @@ click('all',()=>{chosen=new Set(filtered.map(t=>t.id));render()});click('clear',
 click('selected',()=>{for(let k of ['blank','noname','onmap'])$(k).checked=false;$('q').value='';$('layer').value='Все';chosen=new Set(snap.sel);render();say('Выделение при последнем чтении · '+chosen.size)});
 function reset(){for(let k in fields)$('f'+k).value='';$('names').value='';$('label').checked=false}
 click('reset',reset);
-click('tie',()=>{check(chosen.size,'Выбери тифлингов вручную');let names='Зевран Нейрис Каэл Вейра Азарион Лилвет Реннар Сайра Мальрик Иштара Корвин Элира'.split(' ');$('names').value=picked().map((_,i)=>names[i%12]+(i>=12?' '+(1+Math.floor(i/12)):'')).join('\n')});
 function command(op){
  let p={},names=$('names').value.trim().split('\n').map(x=>x.trim());
  if(op==='edit'){
@@ -160,6 +161,7 @@ click('refresh',async()=>{check(!review,'Заверши предпросмотр
 const enc=new TextEncoder(),sub=crypto.subtle,b64=a=>btoa(Array.from(new Uint8Array(a),n=>String.fromCharCode(n)).join('')),un=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 let keys,peer,parts=new Map(),timer;
 function disconnect(){
+ clearFrame();
  epoch++;clearTimeout(timer);session=keys=peer=undo=snap=null;source=[];parts.clear();closeReview();reset();chosen.clear();mode='local';
  $('accept').hidden=$('trustbox').hidden=$('work').hidden=true;$('trust').checked=false;$('pair').textContent='Только локальное управление';$('history').textContent='';$('list').replaceChildren();say('Пульт отключён. Обнови сцену.')
 }
@@ -205,12 +207,14 @@ async function receive(event){
  let obj=JSON.parse(new TextDecoder().decode(await sub.decrypt({name:'AES-GCM',iv:un(d.iv)},a.key,un(Array.from({length:d.n},(_,i)=>m.get(i)).join('')))));
  await gm();if(a!==session)return;
  if(mode==='remote'){
+ if(obj.kind==='image'){await display(obj);return}
  if(obj.kind==='view'){a.approved=true;closeReview();show(obj.data);say('Пульт GM · получено объектов: '+snap.rows.length)}
- if(obj.kind==='info')log(obj.msg);return
+ if(obj.kind==='info'){log(obj.msg);if(!frame)$('note').textContent=obj.msg}return
  }
  try{
  check((await O.party.getPlayers()).some(x=>x.connectionId===peer&&x.role==='GM'),'Пульт потерял права GM');
  check(a===session&&!busy&&!review,'GM занят');
+ if(obj.kind==='look')await paint(obj,true);
  if(obj.kind==='read')await load();
  if(obj.kind==='cmd'){
  let c=obj.c,rows=validate(c);
@@ -224,7 +228,163 @@ click('numberPick',()=>{
  check(ids.length&&ids.every(n=>filtered.some(t=>t.n===n)),'Номер отсутствует в текущем списке');
  chosen=new Set(filtered.filter(t=>ids.includes(t.n)).map(t=>t.id));render()
 });
-if(!O.isAvailable)say('Открой ASTRA • GM в Owlbear Rodeo. Версия 0.2.0.');
+// Visual GM view. Asset URLs stay on the scene owner’s client.
+const cultures={
+'Люди':'Гаррет Эвелин Лотар Ингрид Роланд Люсиль Альрик Мира Гален Клара',
+'Эльфы':'Элиран Лиарэль Эйлар Нимель Аэрин Ильвэ Тэлион Майрэ Вэйлин Саэна',
+'Дроу':'Заррин Велисса Драэв Миррин Шаэр Нэлис Риззин Ивра Тальрис Ксинна',
+'Тифлинги':'Зевран Нейрис Каэл Вейра Азарион Лилвет Реннар Сайра Мальрик Иштара',
+'Дварфы':'Брунар Хильда Дорик Грета Торвин Ингва Барун Руна Фарин Дагна',
+'Орки':'Гаррок Шара Урган Марга Краг Друна Торг Арга Каш Рагна',
+'Гоблины':'Зик Рикса Грак Тикки Клёпка Гизз Шмыг Виска Крючок Фикс',
+'Драконорождённые':'Рашкан Киаракс Дракар Сарис Аршан Везра Криван Ашаар Гаррон Риаза',
+'Полурослики':'Финн Рози Пип Лили Берт Марла Тоби Тильда Перри Нелли',
+'Прозвища':'Шрам Сойка Щепка Ворон Тень Ясень Клык Молчун Искра Сова',
+'Свой список':''
+};
+for(let k in cultures)$('culture').add(new Option(k,k));
+click('tie',()=>{
+ check(chosen.size,'Выбери персонажей');let pool=cultures[$('culture').value];
+ let names=pool?pool.split(' '):$('names').value.split(/[\n,]+/).map(x=>x.trim()).filter(Boolean);
+ check(names.length,'Введи имена через запятую или по строкам');
+ names=[...new Set(names)];for(let i=names.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[names[i],names[j]]=[names[j],names[i]]}
+ $('names').value=picked().map((_,i)=>names[i%names.length]+(i>=names.length?' '+(1+Math.floor(i/names.length)):'')).join('\n')
+});
+let frame=null,pageNo=0,wanted='',painting=false;
+const pic=$('picture'),ctx=pic.getContext('2d'),N=12;
+function clearFrame(){frame=null;wanted='';pic.hidden=true;ctx.clearRect(0,0,pic.width,pic.height);$('note').textContent='Выбери карту или портреты.';$('picked').textContent='';$('gesture').selectedIndex=0}
+function targets(){
+ const t=$('target'),prev=t.value;t.replaceChildren(new Option('Область экрана GM','camera'),new Option('Вокруг выбранных','focus'));
+ for(let x of snap.rows.filter(t=>t.layer==='MAP'&&t.type==='IMAGE'))t.add(new Option('#'+x.n+' '+x.name.slice(0,44),x.id));
+ if([...t.options].some(o=>o.value===prev))t.value=prev;
+ pageNo=0
+}
+function mark(){
+ let rows=picked();$('picked').textContent=rows.length?'Выбраны: '+rows.map(t=>'#'+t.n+' '+(t.caption||t.name||'—')).join(', '):'Нет выбора';
+ if(!frame)return;ctx.drawImage(frame.img,0,0);
+ for(let hit of frame.hits){
+ let {x,y,w,h,id}=hit;let t=snap.rows.find(t=>t.id===id);if(!t)continue;
+ let active=chosen.has(id);
+ ctx.lineWidth=active?6:3;ctx.strokeStyle=active?'#60ffbd':'#ffa451';ctx.setLineDash(t.visible?[]:[7,5]);
+ if(active||!t.visible)ctx.strokeRect(x-w/2,y-h/2,w,h);
+ ctx.setLineDash([]);ctx.font='bold 19px system-ui';ctx.textAlign='center';
+ let by=Math.max(21,Math.min(713,y+h/2+15)),bx=Math.max(26,Math.min(934,x));
+ ctx.fillStyle=active?'#72f6bb':'#0d1525ec';ctx.fillRect(bx-25,by-18,50,23);ctx.fillStyle=active?'#101820':'white';ctx.fillText(t.n,bx,by,48)
+ }}
+async function display(o){
+ if(!snap||o.rev!==snap.rev||o.ticket!==wanted)return;
+ let img=new Image();img.src=o.src;await img.decode();
+ if(o.ticket!==wanted||o.rev!==snap?.rev)return;frame={...o,img};pic.hidden=false;mark();$('note').textContent=o.note; say('Визуальный снимок получен')
+}
+async function look(kind,extra={}){
+ check(snap&&!review,'Заверши текущую правку');
+ let req={kind:'look',rev:snap.rev,ticket:crypto.randomUUID(),view:kind,...extra};
+ frame=null;pic.hidden=true;wanted=req.ticket;$('note').textContent='Загружаю…';if(mode==='remote')await send(req);else await paint(req,false)
+}
+click('see',()=>{
+ let id=$('target').value;
+ if(id==='camera')return look('camera');
+ if(id==='focus'){check(chosen.size,'Выбери объекты');return look('focus',{ids:picked().map(t=>t.id).slice(0,100)})}
+ return look('map',{id})
+});
+function gallery(page){
+ let rows=filtered.filter(t=>t.type==='IMAGE');check(rows.length,'В списке нет изображений');
+ pageNo=Math.max(0,Math.min(Math.ceil(rows.length/N)-1,page));
+ return look('portraits',{ids:rows.slice(pageNo*N,pageNo*N+N).map(t=>t.id),page:pageNo+1,total:Math.ceil(rows.length/N)})
+}
+click('gallery',()=>gallery(0));click('next',()=>gallery(pageNo+1));click('back',()=>gallery(pageNo-1));
+function zoom(f,x=480,y=360){
+ let a=frame?.area;check(a,'Открой участок карты');return look('area',{area:{x:a.x+(x-480)*a.w/960,y:a.y+(y-360)*a.w/960,w:a.w*f}})
+}
+click('plus',()=>zoom(.5));click('minus',()=>zoom(2));click('unpick',()=>{chosen.clear();render()});
+click('toEdit',()=>$('names').scrollIntoView({block:'center'}));
+pic.onclick=safe(async e=>{
+ let x=e.offsetX*960/pic.clientWidth,y=e.offsetY*720/pic.clientHeight,m=$('gesture').selectedIndex;
+ check(frame&&frame.rev===snap.rev&&frame.ticket===wanted,'Обнови изображение');
+ if(m===1)return zoom(1,x,y);
+ if(m===2){
+ let a=frame.area,t=picked()[0];check(a&&chosen.size===1&&t.type==='IMAGE'&&t.layer==='CHARACTER'&&!t.child&&!t.locked,'Нужен один свободный персонаж и карта');
+ let c=command('select');c.op='edit';c.p={dx:+((a.x+(x-480)*a.w/960)/snap.dpi-t.x).toFixed(2),dy:+((a.y+(y-360)*a.w/960)/snap.dpi-t.y).toFixed(2)};
+ $('gesture').selectedIndex=0;return preview(c)
+ }
+ let hit=frame.hits.filter(h=>Math.abs(h.x-x)<=Math.max(13,h.w/2)&&Math.abs(h.y-y)<=Math.max(13,h.h/2)).sort((a,b)=>Math.hypot(a.x-x,a.y-y)-Math.hypot(b.x-x,b.y-y))[0];
+ check(hit,'Здесь нет доступного токена. Приблизь область.');
+ if(!filtered.some(t=>t.id===hit.id)){$('layer').value='Все';$('q').value='';for(let k of ['blank','noname','onmap'])$(k).checked=false}
+ chosen.has(hit.id)?chosen.delete(hit.id):chosen.add(hit.id);render()
+});
+function areaFor(list){
+ check(list.length,'Нет объектов');let left=Math.min(...list.map(r=>r.x-r.w/2)),right=Math.max(...list.map(r=>r.x+r.w/2)),top=Math.min(...list.map(r=>r.y-r.h/2)),bottom=Math.max(...list.map(r=>r.y+r.h/2));
+ return {x:(left+right)/2,y:(top+bottom)/2,w:Math.max(right-left,(bottom-top)*4/3)*1.04}
+}
+function geometry(t,dpi){
+ let d=dpi/(t.grid?.dpi||dpi),w=t.image.width*d*t.scale.x,h=t.image.height*d*t.scale.y,rad=t.rotation*Math.PI/180;
+ let dx=w/2-(t.grid?.offset?.x??t.image.width/2)*d*t.scale.x,dy=h/2-(t.grid?.offset?.y??t.image.height/2)*d*t.scale.y;
+ return {t,x:t.position.x+dx*Math.cos(rad)-dy*Math.sin(rad),y:t.position.y+dx*Math.sin(rad)+dy*Math.cos(rad),w:Math.abs(w),h:Math.abs(h),rad}
+}
+async function getArt(t){
+ let url=new URL(t.image.url);check(url.protocol==='https:'&&!url.username&&!url.password);
+ let art=new Image();art.crossOrigin='anonymous';art.referrerPolicy='no-referrer';
+ return new Promise((ok,bad)=>{let timer=setTimeout(()=>{art.src='';bad(Error('timeout'))},9000);
+ art.onload=()=>{clearTimeout(timer);ok(art)};art.onerror=()=>{clearTimeout(timer);bad(Error('image'))};art.src=url.href})
+}
+async function paint(req,remote){
+ check(!painting,'Предыдущий снимок ещё готовится');painting=true;
+ let a=session,ref=snap,e=epoch;
+ function guard(){check(e===epoch&&snap===ref&&req.rev===ref?.rev&&(!remote||session===a&&a?.approved),'Снимок устарел. Обнови список.')}
+ try{
+ await ready();guard();let dpi=ref.dpi,items=source.filter(t=>t.type==='IMAGE'&&t.image).map(t=>geometry(t,dpi));
+ if(req.view!=='portraits'){
+ // Use Owlbear world centres, including offset pivots and attachments.
+ for(let j=0;j<items.length;j+=6){
+ guard();await Promise.all(items.slice(j,j+6).map(async r=>{
+ try{let b=await I.getItemBounds([r.t.id]);if(Number.isFinite(b?.center?.x)&&Number.isFinite(b?.center?.y)){r.x=b.center.x;r.y=b.center.y}}catch{}
+ }))
+ }
+ }
+ let focus=(req.ids||[]).slice(0,100).map(id=>items.find(r=>r.t.id===id)).filter(Boolean);
+ const portraits=req.view==='portraits';let area=null;
+ if(portraits){check(focus.length&&focus.length<=N);items=focus}
+ else{
+ if(req.view==='camera'){
+ let V=O.viewport,w=await V.getWidth(),h=await V.getHeight(),z=await V.getScale(),p=await V.inverseTransformPoint({x:w/2,y:h/2});area={x:p.x,y:p.y,w:Math.max(w,h*4/3)/z}
+ }else if(req.view==='focus'){area=areaFor(focus);area.w=Math.max(area.w+3*dpi,8*dpi)}
+ else if(req.view==='area')area=req.area;
+ else if(req.view==='map'){
+ let m=items.find(r=>r.t.id===req.id&&r.t.layer==='MAP');check(m,'Нет такой карты');
+ 
+ area=areaFor([{...m,w:Math.abs(m.w*Math.cos(m.rad))+Math.abs(m.h*Math.sin(m.rad)),h:Math.abs(m.h*Math.cos(m.rad))+Math.abs(m.w*Math.sin(m.rad))}])
+ }
+ check(area&&[area.x,area.y,area.w].every(Number.isFinite)&&area.w>0,'Не удалось определить область. Выбери карту.');
+ area.w=Math.max(2*dpi,Math.min(10000*dpi,area.w));
+ const layers=['MAP','DRAWING','PROP','MOUNT','CHARACTER','ATTACHMENT','NOTE','TEXT'];
+ items=items.filter(r=>layers.includes(r.t.layer)&&Math.abs(r.x-area.x)<area.w/2+Math.hypot(r.w,r.h)/2&&Math.abs(r.y-area.y)<area.w*3/8+Math.hypot(r.w,r.h)/2)
+ .sort((a,b)=>layers.indexOf(a.t.layer)-layers.indexOf(b.t.layer)||a.t.zIndex-b.t.zIndex);
+ }
+ guard();let out=document.createElement('canvas');out.width=960;out.height=720;let c=out.getContext('2d');c.fillStyle='#101725';c.fillRect(0,0,960,720);
+ let hits=[],missing=0,cache=new Map(),scale=area?960/area.w:1;
+ for(let [i,r] of items.entries()){
+ guard();let t=r.t,x=portraits?120+i%4*240:480+(r.x-area.x)*scale,y=portraits?107+Math.floor(i/4)*240:360+(r.y-area.y)*scale;
+ let k=portraits?196/Math.max(t.image.width,t.image.height):scale,w=portraits?t.image.width*k:r.w*k,h=portraits?t.image.height*k:r.h*k;
+ if(!portraits&&(x+w+h<0||y+w+h<0||x-w-h>960||y-w-h>720))continue;
+ if(!portraits&&t.layer==='MAP'&&req.view==='map'&&t.id!==req.id)continue;
+ c.save();c.translate(x,y);
+ try{
+ let img=cache.get(t.image.url);if(!img){img=await getArt(t);if(t.image.width*t.image.height<2000000&&cache.size<24)cache.set(t.image.url,img)}
+ if(!portraits){c.rotate(r.rad);c.scale(Math.sign(t.scale.x),Math.sign(t.scale.y));c.globalAlpha=Math.max(.3,t.opacity??1)}
+ c.drawImage(img,-w/2,-h/2,w,h)
+ }catch{missing++;c.fillStyle='#fa916d';c.font='bold 25px sans-serif';c.fillText('×',-8,7)}
+ c.restore();
+ if(portraits||t.layer!=='MAP'&&x>=0&&x<=960&&y>=0&&y<=720)hits.push({x:Math.round(x),y:Math.round(y),w:Math.round(w),h:Math.round(h),id:t.id})
+ }
+ guard();let src;for(let q of [.84,.68,.48,.3]){src=out.toDataURL('image/webp',q);if(src.length<220000)break}
+ let note=(portraits?'Портреты '+req.page+' / '+req.total:'Ширина '+(area.w/dpi).toFixed(1)+' кл.')+' · объектов для выбора '+hits.length+' · не загружено '+missing;
+ let result={kind:'image',rev:ref.rev,ticket:req.ticket,area,hits,src,note};
+ if(remote){await gm();check((await O.party.getPlayers()).some(p=>p.connectionId===peer&&p.role==='GM'),'Пульт отключён');guard();await send(result)}
+ else await display(result)
+ }finally{painting=false}
+}
+
+if(!O.isAvailable)say('Открой ASTRA • GM в Owlbear Rodeo. Версия 0.3.0.');
 else O.onReady(safe(async()=>{
  await gm();O.broadcast.onMessage(C,safe(receive));S.onReadyChange(()=>{if(mode!=='remote')disconnect()});
  O.player.onChange(p=>{if(p.role!=='GM')disconnect()});

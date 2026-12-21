@@ -2,15 +2,25 @@
 <style>
 *{box-sizing:border-box}body{margin:0 auto;max-width:620px;background:#111725;color:#e7eef8;font:14px/1.4 system-ui;padding:12px;color-scheme:dark}header,.row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}header{justify-content:space-between;font-weight:700;letter-spacing:2px;color:#82e6d2}section,details{background:#1a2335;border:1px solid #31405a;border-radius:12px;padding:10px;margin:9px 0}summary{font-weight:600;cursor:pointer}button,input,select,textarea{font:inherit;padding:7px;border-radius:7px;background:#101829;border:1px solid #40516e;color:inherit;max-width:100%;min-width:0}button{cursor:pointer;background:#293753}button:hover{border-color:#75edd0}button:disabled{opacity:.48;cursor:default}.go{background:#85ead1;color:#102a2a;font-weight:700}.danger{color:#ffadad}p{margin:6px 0}small,.muted{color:#b2c2da;font-size:12px}#msg,#pair{color:#ffda94;overflow-wrap:anywhere}#msg{position:sticky;top:0;background:#111725;padding:6px;z-index:2}.row>*{flex:auto}.fields{display:grid;grid-template-columns:1fr 1fr;gap:6px}.fields label{font-size:12px;color:#bdcde3}.fields label>*{display:block;width:100%}#list,pre{max-height:195px;overflow:auto;overflow-wrap:anywhere;white-space:pre-wrap}#list label{display:flex;gap:7px;align-items:center;border-bottom:1px solid #35435a;padding:6px 0;cursor:pointer;overflow-wrap:anywhere}#list label:has(:checked){background:#274548}input[type=checkbox]{accent-color:#85ead1;flex:none}canvas{width:100%;border-radius:7px;background:#111725}textarea{width:100%}#review{border-color:#e5be7e}pre{font:13px/1.5 system-ui}button{margin:2px 0}strong{color:#8fead7}
 </style>
-<header>✦ ASTRA <small>GM / 0.2.0</small></header><div id="msg" role="status">Подключение к Owlbear…</div>
+<header>✦ ASTRA <small>GM / 0.3.0</small></header><div id="msg" role="status">Подключение к Owlbear…</div>
 <details id="link"><summary>Связь между двумя GM</summary>
 <p class="muted">На карте открой приём. На втором устройстве запроси доступ. Сверь код с владельцем пульта вне комнаты. Не закрывай панели.</p>
 <div class="row"><button id="host">Открыть приём</button><button id="remote">Запросить доступ</button><button id="stop" class="danger">Отключить</button></div>
-<p id="pair">Только локальное управление</p><button id="accept" hidden>Код совпал · разрешить чтение всей сцены</button>
+<p id="pair">Только локальное управление</p><button id="accept" hidden>Код совпал · разрешить чтение сцены и изображений GM</button>
 <label id="trustbox" hidden><input id="trust" type="checkbox"> Разрешить без подтверждения имена, ХП, состояния и сдвиги незаблокированных персонажей</label>
 </details>
 <section id="review" hidden><strong id="origin"></strong><pre id="plan"></pre><div class="row"><button class="go" id="apply">Подтвердить</button><button id="cancel">Отклонить</button></div></section>
-<div id="work" hidden>
+<div id="work" hidden><details open id="visual"><summary>Визуальный пульт</summary>
+<p class="muted">Реконструкция GM без тумана и освещения. Включает скрытые объекты. Оранжевый пунктир — скрыт. × — нет изображения.</p>
+<div class="row"><select id="target" style="width:65%"></select><button id="see" class="go">Показать</button></div>
+<div class="row"><button id="gallery">Портреты</button><button id="back">‹</button><button id="next">›</button><button id="minus">−</button><button id="plus">+</button></div>
+<p id="note" class="muted"></p>
+<canvas hidden id="picture" width="960" height="720" style="cursor:crosshair;touch-action:manipulation"></canvas>
+<div class="row"><select id="gesture"><option>Выбор</option><option>Центр здесь</option><option>Переместить сюда</option></select><button id="unpick">Снять выбор</button><button id="toEdit">К правке ↓</button></div>
+<div id="picked" style="max-height:92px;overflow:auto;overflow-wrap:anywhere"></div>
+<small>Портреты берутся из отфильтрованного списка. Для перемещения выбери один токен, затем точку на карте и проверь сдвиг.</small>
+</details>
+
 <div class="row"><button class="go" id="refresh">Обновить</button><button id="selected">Выделение GM</button><button id="undo">Отменить правку</button></div>
 <section><div class="row"><input id="q" placeholder="Поиск по имени или подписи" size="18"><select id="layer"><option>CHARACTER</option></select></div>
 <p><label><input type="checkbox" id="blank"> Без подписи</label> <label><input type="checkbox" id="noname"> Без имени</label> <label><input type="checkbox" id="onmap"> Видимые</label></p>
@@ -20,7 +30,7 @@
 <details id="scheme"><summary>Схема позиций</summary><canvas id="map" width="800" height="400"></canvas><small>Нажми номер для выбора. Схема показывает центры объектов, без стен и фоновых изображений.</small></details>
 <section><strong>Изменить выбранные</strong><p class="muted">Пустые поля сохраняют прежние значения. Для разных имён введи по одному на строку в порядке списка.</p>
 <textarea id="names" rows="2" placeholder="Имя или шаблон Страж {n}"></textarea>
-<button id="tie">Предложить имена тифлингов</button>
+<div class="row"><select id="culture"></select><button id="tie">Предложить имена</button></div>
 <p><label><input id="label" type="checkbox"> Заменить подпись именем на карте</label></p>
 <div class="fields" id="fields"></div>
 <p class="muted">ХП и состояния записываются в ASTRA. Метаданные доступны другим расширениям. Подписи видят игроки.</p>
@@ -29,4 +39,4 @@
 <div class="row"><button id="select">Выделить на карте GM</button><button id="clone">Копия</button><button id="delete" class="danger">Удалить</button></div>
 <p id="settings"></p><div class="row"><button id="fog">Переключить заливку тумана</button><input id="grid" type="number" min="0" max="100" placeholder="0–100" style="width:85px"><button id="opacity">Сетка %</button></div></details>
 <details><summary>Журнал сеанса</summary><pre id="history"></pre></details>
-</div><script src="sdk.js"></script><script src="control.js"></script></html>
+</div><script src="sdk.js"></script><script src="control.js?v=030"></script></html>
